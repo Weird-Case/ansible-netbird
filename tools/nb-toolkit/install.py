@@ -2,17 +2,61 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
 SOURCE = Path(__file__).resolve().parent
 PREFIX = Path.home() / ".local"
-RELEASE = PREFIX / "share/nb-toolkit/releases/0.0.8.2"
+RELEASE = PREFIX / "share/nb-toolkit/releases/0.0.8.3"
 COMMANDS = ("nb-toolkit", "nb_groups", "nb_peers", "nb_policies", "nb_networks", "nb_dns", "nb_login", "nb_logout")
 FILES = ["LICENSE", "README.md", "bin/nb-toolkit"] + [
     f"lib/netbird_{module}.py" for module in
     "auth bulk cli compare delta deploy dns edit inventory keyring live offline snapshot store".split()
 ]
+
+
+def previous_launcher(path):
+    """Recognize a versioned installation without running its code."""
+    release = path.parent.parent
+    if (release.parent != RELEASE.parent or path != release / "bin/nb-toolkit"
+            or not re.fullmatch(r"\d+\.\d+\.\d+(?:\.\d+|-alpha\.\d+)?", release.name)):
+        return False
+    cli = release / "lib/netbird_cli.py"
+    if any(p.is_symlink() for p in (release, path.parent, path, cli.parent, cli)):
+        return False
+    return (path.is_file() and cli.is_file()
+            and path.read_bytes() == (SOURCE / "bin/nb-toolkit").read_bytes()
+            and f'version="nb-toolkit {release.name}"'.encode() in cli.read_bytes())
+
+
+def switch_links(changes, target):
+    """Replace each link atomically, retaining the old release for rollback."""
+    if not changes:
+        return
+    with tempfile.TemporaryDirectory(dir=PREFIX / "bin") as tmp:
+        staged = Path(tmp) / "link"
+        switched = {}
+        try:
+            for link, old in changes.items():
+                if old is None:
+                    link.symlink_to(target)
+                else:
+                    staged.symlink_to(target)
+                    if os.readlink(link) != old:
+                        raise OSError(f"Command changed during upgrade: {link}")
+                    staged.replace(link)
+                switched[link] = old
+        except BaseException:
+            for link, old in switched.items():
+                if link.is_symlink() and os.readlink(link) == str(target):
+                    if old is None:
+                        link.unlink()
+                    else:
+                        restore = Path(tmp) / "restore"
+                        restore.symlink_to(old)
+                        restore.replace(link)
+            raise
 
 
 def main():
@@ -26,7 +70,7 @@ def main():
     def owned(link):
         return link.is_symlink() and os.readlink(link) == str(target)
 
-    if RELEASE.is_symlink():
+    if RELEASE.parent.is_symlink() or RELEASE.is_symlink():
         parser.error(f"Unexpected link at {RELEASE}")
     if RELEASE.exists():
         expected = set(FILES) | {"bin", "lib"}
@@ -48,9 +92,15 @@ def main():
         print("Removed toolkit commands and release. Configuration and history retained.")
         return
 
+    changes = {}
     for link in links:
-        if os.path.lexists(link) and not owned(link):
-            parser.error(f"Existing command at {link}. Move it aside before installing.")
+        if not os.path.lexists(link):
+            changes[link] = None
+        elif not owned(link):
+            old = os.readlink(link) if link.is_symlink() else None
+            if not old or not previous_launcher(Path(old)):
+                parser.error(f"Existing command at {link}. Inspect it before installing.")
+            changes[link] = old
     (PREFIX / "bin").mkdir(parents=True, exist_ok=True)
     if not RELEASE.exists():
         RELEASE.parent.mkdir(parents=True, exist_ok=True)
@@ -62,9 +112,7 @@ def main():
                 shutil.copyfile(SOURCE / name, dest)
             (stage / "bin/nb-toolkit").chmod(0o700)
             stage.rename(RELEASE)
-    for link in links:
-        if not owned(link):
-            link.symlink_to(target)
+    switch_links(changes, target)
     print(f"Installed {RELEASE}")
 
 

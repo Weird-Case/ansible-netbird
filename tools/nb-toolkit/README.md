@@ -1,4 +1,4 @@
-# NetBird Ansible Toolkit 0.0.8.2 (beta)
+# NetBird Ansible Toolkit 0.0.8.3 (beta)
 
 This software is 100% vibecoded
 
@@ -51,20 +51,40 @@ handoff. The toolkit is excluded from the installed collection archive.
     nb-toolkit doctor
     nb_dns --file examples/snapshot.json --trace app.example.test
 
-The installer copies only the program, license and README into
-`~/.local/share/nb-toolkit/releases/0.0.8.2` and links eight commands
-in `~/.local/bin`. It refuses conflicting commands, including links to a
-development checkout. Inspect those links before moving them aside.
-Activate the same controller environment in new shells.
+The installer copies the program, license and README into
+`~/.local/share/nb-toolkit/releases/0.0.8.3` and links eight commands in
+`~/.local/bin`. Activate the same controller environment in new shells.
 
-### Upgrade and removal
+### Upgrade
 
-Clear any cached login with `nb-toolkit logout`. From the unchanged
-tools/nb-toolkit directory of the installed version, run the following
-before installing a newer version.
+From the collection checkout on a branch containing the toolkit, run
 
+    cd tools/nb-toolkit
+    git pull --ff-only && python3 -B install.py
+    nb-toolkit --version
+
+The installer recognizes links to earlier toolkit releases with the same
+launcher, including 0.8.2 and 0.0.8.2. No uninstall is needed. It checks
+all command paths before switching links and refuses unrelated files,
+unrecognized links and changes to an already installed target release.
+It replaces each link atomically. If interrupted, rerun the installer from
+the same checkout. Keep other installers and toolkit commands idle until it finishes.
+
+Older releases stay on disk. To revert to an older installer that predates
+automatic upgrades, run `python3 -B install.py --uninstall` from the current
+release first, switch the checkout to the earlier revision and run its installer.
+This changes local commands only. The Vault, managed YAML and history stay in place.
+
+### Removal
+
+Clear any active login with `nb-toolkit logout`. From the installed release's
+unchanged checkout, run
+
+    cd tools/nb-toolkit
     python3 -B install.py --uninstall
 
+This removes only the selected release and its own links. Repeat from each
+older release's matching checkout to remove retained versions if desired.
 Removal preserves configuration, backups, history, the source checkout, and
 the shared Ansible environment. It leaves unrelated commands alone and stops
 if installed files have changed. Empty parent directories may remain.
@@ -249,8 +269,10 @@ For example, given an existing zone, group and resolver
 
 All operations are staged in memory before writing. One version protects the
 batch. Writes replace individual files atomically. A recovery journal protects
-against interrupted multi-file edits. Changed files are reserialized and lose
-comments and custom formatting. No edit contacts NetBird. Run apply once when ready.
+against interrupted multi-file edits. The editor preserves untouched YAML text,
+including comments, blank lines and line endings. Replaced values and resized
+inline collections may be reformatted. See [editing limits](docs/commands.md#edit).
+No edit contacts NetBird. Run apply once when ready.
 
 ## History and recovery
 

@@ -1,6 +1,6 @@
 # NetBird Ansible Toolkit command reference
 
-**0.0.8.2 beta** · [Installation and upgrades](../README.md#install-on-a-linux-controller) · [Contribution guide](../CONTRIBUTING.md)
+**0.0.8.3 beta** · [Installation and upgrades](../README.md#install-on-a-linux-controller) · [Contribution guide](../CONTRIBUTING.md)
 
 Use this guide from the Linux account that owns the configuration. Activate
 the Ansible controller environment first. Examples use synthetic names.
@@ -260,8 +260,17 @@ State can contain plaintext snapshots and is not automatically pruned.
 ## Edit
 
 **Local write.** Each successful change immediately updates managed YAML.
-Comments and custom formatting in changed files can be lost. No NetBird
-connection or confirmation is required. Use `plan` to review live differences.
+No NetBird connection or confirmation is required. Use `plan` to review
+live differences.
+
+The editor preserves text outside changed YAML spans. For example, adding
+a group to a block list leaves existing comments, quotes and blank lines
+in place. New entries use PyYAML formatting. Replacing a value, deleting
+an entry or resizing an inline collection can remove comments inside that
+span. Expand aliases in the affected file before editing. The editor
+checks that the result parses to the requested values and stops before
+writing if it cannot do so safely. Restore uses the saved file contents,
+including the original line endings.
 
 ```text
 nb-toolkit edit KIND NAME [--parent NAME] [--match MAPPING]
