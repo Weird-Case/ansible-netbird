@@ -101,7 +101,7 @@ def files(root):
         if p.is_symlink():
             raise ValueError("Configuration symlinks are unsupported")
         if p.suffix in (".yml", ".yaml") and p.is_file():
-            result[p.relative_to(root).as_posix()] = p.read_text(encoding="utf-8")
+            result[p.relative_to(root).as_posix()] = p.read_bytes().decode("utf-8")
     return result
 
 
