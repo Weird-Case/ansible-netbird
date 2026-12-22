@@ -84,6 +84,19 @@ class Formatting(unittest.TestCase):
                 self.assertEqual(parse(result)["netbird_networks"][0]["resources"], expected)
                 self.assertTrue(result.endswith("\n\n# footer\n"))
 
+    def test_remove_standalone_sequence_marker(self):
+        for kind, section, field in (("resource", "networks", "resources"),
+                                     ("record", "dns_zones", "records"),
+                                     ("rule", "policies", "rules")):
+            prefix = f"netbird_{section}:\n- name: Test\n  {field}:\n"
+            rows = ["  - # first\n    name: one\n    groups:\n    - Readers\n",
+                    "  -\n    name: two\n", "  - name: three\n"]
+            for i, name in enumerate(("one", "two", "three")):
+                with self.subTest(kind=kind, name=name):
+                    text = prefix + "".join(rows)
+                    result = self.change(text, dict(kind=kind, name=name, parent="Test", remove=True))
+                    self.assertEqual(result, text.replace(rows[i], ""))
+
     def test_alias_edit_refused(self):
         text = "netbird_groups:\n- name: Test\n  peers: &peers []\n- name: Other\n  peers: *peers\n"
         with self.assertRaisesRegex(ValueError, "aliases"):

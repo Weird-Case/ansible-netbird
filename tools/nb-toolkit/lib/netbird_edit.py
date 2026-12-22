@@ -149,9 +149,7 @@ def render_edit(text, before, after, original_rows):
         if (pos == len(text) and not text.endswith("\n") and leaf.id == "scalar"
                 and leaf.style in ("|", ">") and leaf.value and not leaf.value.endswith("\n")
                 and not any(stop == pos for _, stop, _ in patches)):
-            start = leaf.start_mark.index
-            token = next(t for t in yaml.scan(text[start:]) if isinstance(t, yaml.ScalarToken))
-            marker = start + token.start_mark.index
+            marker = next(t.start_mark.index for t in reversed(tokens) if isinstance(t, yaml.ScalarToken))
             header = text[marker:].splitlines()[0].split()[0]
             if "-" not in header:
                 patches.append((marker, marker + len(header), header.replace("+", "") + "-"))
@@ -180,12 +178,18 @@ def render_edit(text, before, after, original_rows):
             original = original_rows[id(new)][1]
             kept = {id(row) for row in new}
             count = 0
-            for child, value, row in zip(node.value, old, original):
+            # A dash may be on its own line before the mapping's first key.
+            markers = [t.start_mark.index for t in tokens if isinstance(t, yaml.BlockEntryToken)
+                       and t.start_mark.column == node.start_mark.column
+                       and node.start_mark.index <= t.start_mark.index < node.end_mark.index]
+            if len(markers) != len(original):
+                raise ValueError("Could not locate YAML list entries safely")
+            for marker, child, value, row in zip(markers, node.value, old, original):
                 if id(row) in kept:
                     visit(child, value, row)
                     count += 1
                 else:
-                    start = text.rfind("\n", 0, child.start_mark.index) + 1
+                    start = text.rfind("\n", 0, marker) + 1
                     patches.append((start, line_end(child), ""))
             if count < len(new):
                 append(node, new[count:])
@@ -208,7 +212,8 @@ def render_edit(text, before, after, original_rows):
             value += "\n"
         patches.append((node.start_mark.index, stop, value.replace("\n", newline)))
 
-    if any(isinstance(event, yaml.AliasEvent) for event in yaml.parse(text)):
+    tokens = list(yaml.scan(text))
+    if any(isinstance(token, yaml.AliasToken) for token in tokens):
         raise ValueError("Expand YAML aliases before editing this file")
     root = yaml.compose(text, Loader=yaml.SafeLoader)
     if before is None:
