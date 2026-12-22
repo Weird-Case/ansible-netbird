@@ -1,4 +1,4 @@
-# NetBird Ansible Toolkit 0.0.8.3 (beta)
+# NetBird Ansible Toolkit 0.0.9 (beta)
 
 This software is 100% vibecoded
 
@@ -52,7 +52,7 @@ handoff. The toolkit is excluded from the installed collection archive.
     nb_dns --file examples/snapshot.json --trace app.example.test
 
 The installer copies the program, license and README into
-`~/.local/share/nb-toolkit/releases/0.0.8.3` and links eight commands in
+`~/.local/share/nb-toolkit/releases/0.0.9` and links eight commands in
 `~/.local/bin`. Activate the same controller environment in new shells.
 
 ### Upgrade
