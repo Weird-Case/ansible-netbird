@@ -28,6 +28,15 @@ def edit(snapshot, operations):
         items = docs[path].setdefault(section, [])
         if not isinstance(items, list):
             raise ValueError(f"Expected a list for {section}")
+        if id(items) not in original_rows:
+            # Keep source lists alive and snapshot their order before any
+            # operation can replace a child list or mutate it in place.
+            original_rows[id(items)] = (items, items.copy())
+            for row in items:
+                if isinstance(row, dict):
+                    for child in row.values():
+                        if isinstance(child, list):
+                            original_rows[id(child)] = (child, child.copy())
         return items
 
     for op in operations:
@@ -46,8 +55,6 @@ def edit(snapshot, operations):
             items = rows(kind)
         else:
             raise ValueError("Invalid kind or parent")
-        if id(items) not in original_rows:
-            original_rows[id(items)] = list(items)
         remove = op.get("remove", False)
         data = op.get("set", {})
         selector = op.get("match", {})
@@ -118,14 +125,14 @@ def render_edit(text, before, after, original_rows):
     newline = "\r\n" if "\r\n" in text else "\n"
     patches = []
 
-    def end(node):
+    def last(node):
         # Block collection marks include following blank lines and comments.
         while node.id != "scalar" and not node.flow_style and node.value:
             node = node.value[-1][1] if node.id == "mapping" else node.value[-1]
-        return node.end_mark.index
+        return node
 
     def line_end(node):
-        stop = end(node)
+        stop = last(node).end_mark.index
         if stop and text[stop - 1] == "\n":
             return stop
         pos = text.find("\n", stop)
@@ -136,6 +143,18 @@ def render_edit(text, before, after, original_rows):
         indent = " " * node.start_mark.column
         block = yaml.safe_dump(extra, sort_keys=False, allow_unicode=True)
         block = newline.join(indent + line for line in block.split("\n")[:-1])
+        # At EOF a new line break would change the value of an unchanged
+        # literal or folded scalar. Strip that break in its YAML header.
+        leaf = last(node)
+        if (pos == len(text) and not text.endswith("\n") and leaf.id == "scalar"
+                and leaf.style in ("|", ">") and leaf.value and not leaf.value.endswith("\n")
+                and not any(stop == pos for _, stop, _ in patches)):
+            start = leaf.start_mark.index
+            token = next(t for t in yaml.scan(text[start:]) if isinstance(t, yaml.ScalarToken))
+            marker = start + token.start_mark.index
+            header = text[marker:].splitlines()[0].split()[0]
+            if "-" not in header:
+                patches.append((marker, marker + len(header), header.replace("+", "") + "-"))
         block = block + newline if text[:pos].endswith("\n") else newline + block
         patches.append((pos, pos, block))
 
@@ -150,14 +169,15 @@ def render_edit(text, before, after, original_rows):
                 if extra:
                     append(node, extra)
                 return
-        if node.id == "sequence" and isinstance(new, list) and len(old) == len(new):
-            if id(new) not in original_rows or all(a is b for a, b in zip(original_rows[id(new)], new)):
+        if node.id == "sequence" and new and id(new) in original_rows:
+            original = original_rows[id(new)][1]
+            if len(original) == len(new) and all(a is b for a, b in zip(original, new)):
                 for child, a, b in zip(node.value, old, new):
                     visit(child, a, b)
                 return
         if node.id == "sequence" and not node.flow_style and new and id(new) in original_rows:
             # Match by identity even when duplicate DNS names or removals shift indices.
-            original = original_rows[id(new)]
+            original = original_rows[id(new)][1]
             kept = {id(row) for row in new}
             count = 0
             for child, value, row in zip(node.value, old, original):
@@ -181,7 +201,7 @@ def render_edit(text, before, after, original_rows):
         # at the same column as the enclosing key.
         if node.id == "sequence" and not node.flow_style:
             value = "  " + value
-        stop = end(node)
+        stop = last(node).end_mark.index
         if stop == node.start_mark.index:
             value = " " + value
         elif text[:stop].endswith("\n"):

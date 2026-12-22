@@ -58,6 +58,32 @@ class Formatting(unittest.TestCase):
         text = "netbird_groups:\n- name: Test\n  state: # note\n"
         self.assertEqual(self.change(text, op), text.replace("state:", "state: present"))
 
+    def test_append_after_terminal_block_scalar(self):
+        for style in ("|", ">", "|+", ">2", "|-", ">+2"):
+            for ending in ("", "\n"):
+                with self.subTest(style=style, ending=ending):
+                    text = ("netbird_groups:\n- name: First\n  state: present\n"
+                            f"  description: {style} # keep\n    hello\n    world" + ending)
+                    result = self.change(text, dict(kind="group", name="Second"))
+                    rows = parse(result)["netbird_groups"]
+                    self.assertEqual(rows[0], parse(text)["netbird_groups"][0])
+                    self.assertIn("# keep", result)
+                    self.assertEqual(rows[1]["name"], "Second")
+
+    def test_replace_then_edit_children_in_one_batch(self):
+        text = ("netbird_networks:\n- name: Test\n  state: present\n  resources:\n"
+                "  - name: First\n  - name: Second\n\n# footer\n")
+        for size in (1, 2, 3):
+            with self.subTest(size=size):
+                rows = [dict(name=f"New{i}") for i in range(size)]
+                result = self.change(text, dict(kind="network", name="Test", set=dict(resources=rows)),
+                                     dict(kind="resource", parent="Test", name="New0",
+                                          set=dict(description="changed")))
+                expected = [dict(name=f"New{i}") for i in range(size)]
+                expected[0]["description"] = "changed"
+                self.assertEqual(parse(result)["netbird_networks"][0]["resources"], expected)
+                self.assertTrue(result.endswith("\n\n# footer\n"))
+
     def test_alias_edit_refused(self):
         text = "netbird_groups:\n- name: Test\n  peers: &peers []\n- name: Other\n  peers: *peers\n"
         with self.assertRaisesRegex(ValueError, "aliases"):
