@@ -148,7 +148,7 @@ def render_edit(text, before, after, original_rows):
         leaf = last(node)
         if (pos == len(text) and not text.endswith("\n") and leaf.id == "scalar"
                 and leaf.style in ("|", ">") and leaf.value and not leaf.value.endswith("\n")
-                and not any(stop == pos for _, stop, _ in patches)):
+                and not any(stop == pos for _start, stop, _replacement in patches)):
             marker = next(t.start_mark.index for t in reversed(tokens) if isinstance(t, yaml.ScalarToken))
             header = text[marker:].splitlines()[0].split()[0]
             if "-" not in header:

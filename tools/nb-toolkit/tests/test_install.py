@@ -35,7 +35,7 @@ class Installation(unittest.TestCase):
 
     def install(self, source=SOURCE, *args, success=True):
         proc = subprocess.run([sys.executable, "-B", str(source / "install.py"), *args],
-                              env=dict(os.environ, HOME=str(self.home)),
+                              env=dict(os.environ, HOME=str(self.home)), check=False,
                               text=True, capture_output=True)
         self.assertEqual(proc.returncode == 0, success, proc.stderr)
         return proc.stderr
@@ -96,7 +96,7 @@ Path.replace = fail
 runpy.run_path(sys.argv.pop(), run_name='__main__')
 """
         proc = subprocess.run([sys.executable, "-B", "-c", script, str(SOURCE / "install.py")],
-                              env=dict(os.environ, HOME=str(self.home)), text=True, capture_output=True)
+                              env=dict(os.environ, HOME=str(self.home)), check=False, text=True, capture_output=True)
         self.assertIn("simulated switch failure", proc.stderr)
         self.assertEqual(self.targets(), old)
         self.install()
